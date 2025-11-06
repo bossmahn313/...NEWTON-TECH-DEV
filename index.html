@@ -1,0 +1,657 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NEWTON-TECH SIMULATOR — Matrix Style</title>
+<style>
+  /* ---------- Base ---------- */
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;color:#bfffbf;font-family: "Courier New",monospace;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  /* ---------- layout ---------- */
+  .wrap{max-width:1100px;margin:12px auto;padding:12px;position:relative;z-index:2}
+  header{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+  .logo{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#002200,#006600);display:flex;align-items:center;justify-content:center;font-weight:900;color:#001}
+  h1{font-size:1.15rem;color:#8cff8c}
+  .subtitle{color:#7aff7a;opacity:.85;font-size:0.86rem}
+  /* ---------- grid ---------- */
+  .grid{display:grid;grid-template-columns:1fr 360px;gap:12px}
+  .panel{background:rgba(0,0,0,0.6);border:1px solid rgba(0,255,120,0.06);padding:12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,255,120,0.02)}
+  .panel h3{margin-bottom:8px;color:#bfffbf}
+  /* ---------- terminal/log ---------- */
+  .terminal{height:220px;overflow:auto;padding:10px;background:linear-gradient(180deg, rgba(0,0,0,0.55), rgba(0,0,0,0.42));border-radius:6px;font-size:0.86rem;border:1px solid rgba(0,255,120,0.04)}
+  .log-line{font-family:monospace;line-height:1.25;color:#d7ffd7;margin-bottom:6px}
+  .log-time{color:#9aff9a;opacity:.75;margin-right:8px}
+  /* ---------- stats ---------- */
+  .stats{display:flex;gap:8px;flex-wrap:wrap}
+  .stat{flex:1;min-width:120px;background:rgba(0,0,0,0.45);padding:8px;border-radius:6px;border:1px solid rgba(0,255,120,0.04)}
+  .stat .value{font-weight:800;font-size:1.2rem;color:#dfffdc}
+  .stat .label{font-size:0.78rem;color:#9fffa0}
+  /* ---------- controls ---------- */
+  .console{display:flex;gap:8px;margin-top:8px}
+  .console input{flex:1;padding:10px;border-radius:6px;background:#001100;color:#caffc6;border:1px solid rgba(0,255,120,0.06);font-family:monospace}
+  .btn{padding:8px 10px;border-radius:6px;background:#113311;color:#caffc6;border:none;cursor:pointer}
+  .small{font-size:0.78rem;color:rgba(170,255,170,0.6)}
+  /* ---------- lock modal ---------- */
+  .lock-modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:80;background:linear-gradient(180deg, rgba(0,0,0,0.78), rgba(0,0,0,0.9))}
+  .lock-card{width:96%;max-width:460px;padding:18px;border-radius:10px;background:rgba(0,0,0,0.66);border:1px solid rgba(0,255,120,0.06)}
+  .pw-row{display:flex;gap:8px;margin-top:12px}
+  .pw-row input{flex:1;padding:10px;border-radius:6px;background:#001100;color:#dfffdc;border:1px solid rgba(0,255,120,0.06);font-family:monospace}
+  /* ---------- matrix canvas ---------- */
+  #matrix{position:fixed;inset:0;z-index:0;display:block}
+  /* ---------- packet canvas ---------- */
+  #flow{width:100%;height:160px;border-radius:6px;display:block}
+  /* ---------- responsive ---------- */
+  @media (max-width:980px){.grid{grid-template-columns:1fr}.terminal{height:180px}.panel{padding:10px}}
+  /* ---------- low-power class ---------- */
+  .low-power #matrix{opacity:.08}
+  .low-power #flow{opacity:.12}
+</style>
+</head>
+<body>
+<canvas id="matrix" aria-hidden="true"></canvas>
+
+<!-- LOCK modal -->
+<div id="lock" class="lock-modal" role="dialog" aria-modal="true" aria-label="Simulator lock">
+  <div class="lock-card panel">
+    <div style="display:flex;gap:10px;align-items:center">
+      <div style="width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#002200,#006600);display:flex;align-items:center;justify-content:center;font-weight:900;color:#001">NT</div>
+      <div>
+        <h3 style="margin:0;color:#9aff9a">NEWTON-TECH SIMULATOR</h3>
+        <div class="small">Enter passphrase to unlock (demo). Correct passphrase: <strong>Newtontech</strong>.</div>
+      </div>
+    </div>
+
+    <div class="pw-row">
+      <input id="pw" type="password" placeholder="Passphrase" aria-label="Passphrase" />
+      <button id="unlock" class="btn">UNLOCK</button>
+    </div>
+    <div id="pwMsg" class="small" style="margin-top:10px;color:#a8ffa8"></div>
+    <div class="small" style="margin-top:8px">Tip: turn on sound for subtle typing/beep effects (optional).</div>
+  </div>
+</div>
+
+<div class="wrap" id="app" aria-hidden="true">
+  <header>
+    <div class="logo">NT</div>
+    <div>
+      <h1>NEWTON-TECH SIMULATOR</h1>
+      <div class="subtitle">Classic Matrix visuals — safe simulation</div>
+    </div>
+  </header>
+
+  <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px">
+    <div class="small">Mode: <strong style="color:#bfffbf">SIMULATION</strong></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <label class="small" for="soundToggle">Hacker sounds</label>
+      <input id="soundToggle" type="checkbox" />
+      <label class="small" for="lowPowerToggle" style="margin-left:10px">Very Low-Power</label>
+      <input id="lowPowerToggle" type="checkbox" style="margin-left:4px" />
+      <button id="snapshotBtn" class="btn" style="margin-left:12px">Save PNG</button>
+      <button id="exportBtn" class="btn" style="margin-left:6px">Export Logs</button>
+    </div>
+  </div>
+
+  <div class="grid" role="main">
+    <div>
+      <div class="panel">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <h3>Network Monitor</h3>
+            <div class="small">Simulated throughput, latency, and packet counters</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-family:monospace;font-weight:800;color:#dfffdc" id="throughputDisplay">— kb/s</div>
+            <div class="small">Latency: <span id="latDisplay">— ms</span></div>
+          </div>
+        </div>
+
+        <div style="margin-top:8px">
+          <canvas id="spark" width="900" height="120" style="height:120px;border-radius:6px;background:linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.48));border:1px solid rgba(0,255,120,0.04)"></canvas>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btnPing" class="btn">Ping</button>
+          <button id="btnTrace" class="btn">Traceroute</button>
+          <button id="btnWhois" class="btn">WHOIS</button>
+          <div style="margin-left:auto" class="small">Visuals: <span id="visState">ON</span></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:10px">
+        <h3>Live Logs</h3>
+        <div id="terminal" class="terminal" aria-live="polite"></div>
+
+        <div class="console" style="margin-top:8px">
+          <input id="cmdInput" type="text" placeholder="Type simulated commands (e.g., ping, whois, diagnostic 254)" />
+          <button id="runCmd" class="btn">Run</button>
+        </div>
+        <div class="small" style="margin-top:6px">Double-click logs to copy recent lines. Commands are simulated and local-only.</div>
+      </div>
+
+      <div class="panel" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <div class="stat">
+          <div class="label">CPU</div>
+          <div id="cpuVal" class="value">—%</div>
+        </div>
+        <div class="stat">
+          <div class="label">Memory</div>
+          <div id="memVal" class="value">—%</div>
+        </div>
+        <div class="stat">
+          <div class="label">Uptime</div>
+          <div id="uptimeVal" class="value">0s</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h3>Packet Flow (visual)</h3>
+        <canvas id="flow" width="320" height="160" style="border-radius:6px;background:linear-gradient(90deg, rgba(0,0,0,0.6), rgba(0,0,0,0.45));border:1px solid rgba(0,255,120,0.04)"></canvas>
+        <div class="small" style="margin-top:8px">Packets are simulated locally (visual only).</div>
+      </div>
+
+      <div class="panel" style="margin-top:10px">
+        <h3>WHOIS / Traceroute (sim)</h3>
+        <pre id="whois" class="small" style="white-space:pre-wrap;color:#dfffdc">—</pre>
+      </div>
+
+      <div class="panel" style="margin-top:10px">
+        <h3>Quick Actions</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn quick" data-cmd="diagnostic 254">DIAGNOSTIC</button>
+          <button class="btn quick" data-cmd="snapshot 254">SNAPSHOT</button>
+          <button class="btn quick" data-cmd="update 254">UPDATE</button>
+          <button class="btn quick" data-cmd="maintenance 254">MAINTENANCE</button>
+        </div>
+        <div class="small" style="margin-top:8px">Taps generate simulated network activity.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===========================
+   Utilities & initial setup
+   =========================== */
+const isMobile = /Mobi|Android/i.test(navigator.userAgent);
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* DOM elements */
+const matrix = document.getElementById('matrix');
+const spark = document.getElementById('spark');
+const flow = document.getElementById('flow');
+const terminal = document.getElementById('terminal');
+const pwInput = document.getElementById('pw');
+const unlockBtn = document.getElementById('unlock');
+const appRoot = document.getElementById('app');
+
+const lowPowerToggle = document.getElementById('lowPowerToggle');
+const soundToggle = document.getElementById('soundToggle');
+const snapshotBtn = document.getElementById('snapshotBtn');
+const exportBtn = document.getElementById('exportBtn');
+
+const runCmdBtn = document.getElementById('runCmd');
+const cmdInput = document.getElementById('cmdInput');
+
+const btnPing = document.getElementById('btnPing');
+const btnTrace = document.getElementById('btnTrace');
+const btnWhois = document.getElementById('btnWhois');
+
+const cpuValEl = document.getElementById('cpuVal');
+const memValEl = document.getElementById('memVal');
+const uptimeEl = document.getElementById('uptimeVal');
+const throughputEl = document.getElementById('throughputDisplay');
+const latEl = document.getElementById('latDisplay');
+const visStateEl = document.getElementById('visState');
+
+const whoisEl = document.getElementById('whois');
+
+/* Log buffer */
+const logBuffer = [];
+function appendLog(text){
+  const t = new Date().toLocaleTimeString();
+  const msg = `[${t}] ${text}`;
+  logBuffer.push(msg);
+  if(logBuffer.length > 600) logBuffer.shift();
+  const slice = logBuffer.slice(-140);
+  terminal.innerHTML = slice.map(l => `<div class="log-line"><span class="log-time">${l.slice(0,12)}</span>${l.slice(13)}</div>`).join('');
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
+/* copy logs on dblclick */
+terminal.addEventListener('dblclick', () => {
+  const recent = logBuffer.slice(-30).join('\n');
+  navigator.clipboard?.writeText(recent).then(()=> appendLog('Recent logs copied to clipboard (sim).'));
+});
+
+/* export logs to txt */
+exportBtn.addEventListener('click', () => {
+  const blob = new Blob([logBuffer.join('\n')], {type: 'text/plain'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `newton-sim-logs-${Date.now()}.txt`; a.click();
+  URL.revokeObjectURL(url);
+  appendLog('Logs exported (sim).');
+});
+
+/* ===========================
+   Matrix rain (green)
+   optimized for mobile
+   =========================== */
+const mctx = matrix.getContext('2d');
+let matWidth = innerWidth, matHeight = innerHeight;
+let fontSize = isMobile ? 12 : 14;
+let columns = Math.floor(matWidth / fontSize);
+let drops = new Array(columns).fill(0);
+const alphabet = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂ0123456789abcdef<>/\\|[]{}()@#$%&*-+=;:. ';
+
+function resizeMatrix(){
+  matWidth = matrix.width = innerWidth;
+  matHeight = matrix.height = innerHeight;
+  fontSize = isMobile ? Math.max(10, Math.floor(matWidth/80)) : 14;
+  columns = Math.floor(matWidth / fontSize);
+  drops = new Array(columns).fill(0);
+}
+resizeMatrix();
+addEventListener('resize', () => {
+  resizeMatrix();
+  resizeCanvases();
+});
+
+let matrixRunning = true;
+function drawMatrix(){
+  if(prefersReducedMotion) return;
+  mctx.fillStyle = 'rgba(0,0,0,0.07)';
+  mctx.fillRect(0,0,matWidth,matHeight);
+  mctx.fillStyle = '#00ff66';
+  mctx.font = `${fontSize}px monospace`;
+  for(let i=0;i<columns;i++){
+    const text = alphabet.charAt(Math.floor(Math.random()*alphabet.length));
+    const x = i*fontSize;
+    const y = drops[i]*fontSize;
+    mctx.fillText(text, x, y);
+    if(y > matHeight && Math.random() > 0.975) drops[i]=0;
+    drops[i]++;
+  }
+}
+function matrixLoop(){
+  if(!matrixRunning) return;
+  drawMatrix();
+  requestAnimationFrame(matrixLoop);
+}
+matrixLoop();
+
+/* ===========================
+   Sparkline & flow canvases
+   =========================== */
+const sctx = spark.getContext('2d');
+const fctx = flow.getContext('2d');
+let latBuffer = Array(80).fill(20);
+function resizeCanvases(){
+  const DPR = devicePixelRatio || 1;
+  spark.width = spark.clientWidth * DPR;
+  spark.height = parseInt(getComputedStyle(spark).height) * DPR;
+  flow.width = flow.clientWidth * DPR;
+  flow.height = flow.clientHeight * DPR;
+  // nodes scale
+  const scale = flow.width / (320 * DPR);
+  baseNodes = [{x:40,y:80},{x:90,y:30},{x:170,y:110},{x:240,y:30},{x:300,y:90}];
+  nodes = baseNodes.map(n => ({x: n.x * scale, y: n.y * (flow.height/(160*DPR))}));
+  drawLat();
+  drawFlow();
+}
+resizeCanvases();
+
+/* Sparkline */
+function drawLat(){
+  const W = spark.width, H = spark.height;
+  sctx.clearRect(0,0,W,H);
+  sctx.fillStyle = 'rgba(0,0,0,0.45)'; sctx.fillRect(0,0,W,H);
+  sctx.lineWidth = 1.2;
+  for(let i=0;i<4;i++){ sctx.strokeStyle = 'rgba(0,255,120,0.04)'; sctx.beginPath(); sctx.moveTo(0,(i/4)*H); sctx.lineTo(W,(i/4)*H); sctx.stroke(); }
+  sctx.strokeStyle = '#9aff9a';
+  sctx.beginPath();
+  for(let i=0;i<latBuffer.length;i++){
+    const x = (i/(latBuffer.length-1))*W;
+    const y = H - (Math.min(latBuffer[i],300)/300)*H;
+    if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
+  }
+  sctx.stroke();
+}
+
+/* Flow */
+let baseNodes = [{x:40,y:80},{x:90,y:30},{x:170,y:110},{x:240,y:30},{x:300,y:90}];
+let nodes = baseNodes.slice();
+let packets = [];
+function spawnPacket(){ if(packets.length>90) return; packets.push({t:0,spd:0.008 + Math.random()*0.02, color: Math.random()*360}); }
+function drawFlow(){
+  fctx.clearRect(0,0,flow.width,flow.height);
+  fctx.strokeStyle = 'rgba(0,255,120,0.06)'; fctx.lineWidth = 2;
+  fctx.beginPath(); fctx.moveTo(nodes[0].x, nodes[0].y);
+  for(let i=1;i<nodes.length;i++) fctx.lineTo(nodes[i].x, nodes[i].y);
+  fctx.stroke();
+  nodes.forEach(n=>{ fctx.fillStyle='rgba(0,255,120,0.06)'; fctx.beginPath(); fctx.arc(n.x,n.y,14,0,Math.PI*2); fctx.fill(); fctx.fillStyle='#bfffbf'; fctx.font='11px monospace'; fctx.fillText('NODE', n.x-12, n.y+4); });
+  for(let i=packets.length-1;i>=0;i--){
+    const p = packets[i]; p.t += p.spd;
+    const seg = Math.min(Math.floor(p.t*(nodes.length-1)), nodes.length-2);
+    const frac = (p.t*(nodes.length-1)) - seg;
+    const a = nodes[seg], b = nodes[seg+1];
+    const x = a.x + (b.x - a.x) * frac, y = a.y + (b.y - a.y) * frac;
+    fctx.fillStyle = `hsl(${p.color},90%,60%)`;
+    fctx.beginPath(); fctx.arc(x,y,4,0,Math.PI*2); fctx.fill();
+    if(p.t >= 1) packets.splice(i,1);
+  }
+}
+
+/* ===========================
+   WHOIS / Traceroute / Ping (sim)
+   =========================== */
+function fakeWhois(){
+  const ip = '203.0.113.' + (Math.floor(Math.random()*220)+1);
+  whoisEl.textContent = ['Domain: example.sim','Registrar: NewtonTech Demo Registrar','Registered: 2022-05-14','Status: active (sim)','Name Servers: ns1.example.sim, ns2.example.sim','IP: '+ip].join('\\n');
+  appendLog('WHOIS lookup simulated for example.sim');
+}
+function fakeTrace(){
+  const hops = [
+    `1 192.168.0.1 ${10+Math.floor(Math.random()*8)} ms`,
+    `2 10.0.0.1 ${12+Math.floor(Math.random()*12)} ms`,
+    `3 203.0.113.5 ${30+Math.floor(Math.random()*40)} ms`,
+    `4 198.51.100.10 ${50+Math.floor(Math.random()*80)} ms`,
+    `5 93.184.216.34 ${70+Math.floor(Math.random()*140)} ms`
+  ];
+  whoisEl.textContent = hops.join('\\n');
+  appendLog('Traceroute simulated to example.sim');
+}
+function runPing(){
+  const rtt = Math.floor(Math.random()*120)+8;
+  latBuffer.shift(); latBuffer.push(rtt);
+  drawLat();
+  latEl.textContent = rtt + ' ms';
+  throughputEl.textContent = `${(Math.random()*200+20).toFixed(1)} kb/s`;
+  appendLog('Ping (sim): ' + rtt + ' ms');
+}
+
+/* ===========================
+   Console & Quick Actions
+   =========================== */
+runCmdBtn.addEventListener('click', handleCmd);
+cmdInput.addEventListener('keydown', (e)=> { if(e.key==='Enter') handleCmd(); });
+
+function handleCmd(){
+  const cmd = cmdInput.value.trim();
+  if(!cmd) return;
+  appendLog('> ' + cmd);
+  if(/ping/i.test(cmd)){ runPing(); appendLog('Simulated ping completed.'); }
+  else if(/trace|traceroute/i.test(cmd)){ fakeTrace(); }
+  else if(/whois/i.test(cmd)){ fakeWhois(); }
+  else if(/diag|diagnostic/i.test(cmd)){ appendLog('Diagnostic (sim): CPU OK, MEM OK, NET OK'); for(let i=0;i<6;i++) setTimeout(()=>spawnPacket(), i*120); }
+  else appendLog('Command processed (sim): ' + cmd);
+  cmdInput.value = '';
+}
+
+/* quick action buttons */
+document.querySelectorAll('.quick').forEach(b => b.addEventListener('click', ()=>{
+  const cmd = b.dataset.cmd;
+  appendLog('Quick: ' + cmd);
+  for(let i=0;i<4;i++) setTimeout(()=>spawnPacket(), i*150);
+}));
+
+/* quick controls */
+btnPing.addEventListener('click', ()=>{ runPing(); });
+btnWhois.addEventListener('click', ()=>{ fakeWhois(); });
+btnTrace.addEventListener('click', ()=>{ fakeTrace(); });
+
+/* ===========================
+   Stats simulation
+   =========================== */
+let cpu = 6, mem = 22, startTs = Date.now();
+function updateStats(dt){
+  cpu += (Math.random()*6 - 3) * dt * 0.03;
+  mem += (Math.random()*4 - 2) * dt * 0.02;
+  cpu = Math.max(2, Math.min(95, cpu));
+  mem = Math.max(8, Math.min(96, mem));
+  cpuValEl.textContent = Math.round(cpu) + '%';
+  memValEl.textContent = Math.round(mem) + '%';
+  const s = Math.floor((Date.now() - startTs)/1000);
+  const hh = Math.floor(s/3600), mm = Math.floor((s%3600)/60), ss = s%60;
+  uptimeEl.textContent = `${hh}h ${mm}m ${ss}s`;
+}
+
+/* ===========================
+   Snapshot (PNG) export
+   composites matrix + spark + flow + overlay logs
+   =========================== */
+snapshotBtn.addEventListener('click', async () => {
+  try{
+    const appRect = document.querySelector('.wrap').getBoundingClientRect();
+    const DPR = devicePixelRatio || 1;
+    const w = Math.round(appRect.width * DPR);
+    const h = Math.round(appRect.height * DPR);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+
+    // black bg
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,w,h);
+
+    // draw matrix area (crop)
+    const matRect = matrix.getBoundingClientRect();
+    const sx = (appRect.left - matRect.left) * DPR;
+    const sy = (appRect.top - matRect.top) * DPR;
+    const sw = appRect.width * DPR;
+    const sh = appRect.height * DPR;
+    ctx.drawImage(matrix, sx, sy, sw, sh, 0, 0, w, h);
+
+    // draw spark
+    const sparkRect = spark.getBoundingClientRect();
+    const sparkX = (sparkRect.left - appRect.left) * DPR;
+    const sparkY = (sparkRect.top - appRect.top) * DPR;
+    ctx.drawImage(spark, 0, 0, spark.width, spark.height, sparkX, sparkY, Math.round(sparkRect.width*DPR), Math.round(sparkRect.height*DPR));
+
+    // draw flow
+    const flowRect = flow.getBoundingClientRect();
+    const flowX = (flowRect.left - appRect.left) * DPR;
+    const flowY = (flowRect.top - appRect.top) * DPR;
+    ctx.drawImage(flow, 0, 0, flow.width, flow.height, flowX, flowY, Math.round(flowRect.width*DPR), Math.round(flowRect.height*DPR));
+
+    // overlay recent logs area
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    const logsW = Math.round((appRect.width * 0.42) * DPR);
+    ctx.fillRect(w - logsW - 20*DPR, 20*DPR, logsW, Math.round((appRect.height*0.4) * DPR));
+    ctx.fillStyle = '#c7ffd7'; ctx.font = `${12*DPR}px monospace`;
+    const recent = logBuffer.slice(-22);
+    let y = 40*DPR; const x = w - logsW - 12*DPR;
+    for(let i=0;i<recent.length;i++){
+      ctx.fillText(recent[i].slice(0,80), x, y);
+      y += 14*DPR; if(y > h - 20*DPR) break;
+    }
+
+    // watermark
+    ctx.fillStyle = 'rgba(0,255,120,0.06)'; ctx.font = `${16*DPR}px monospace`;
+    ctx.fillText('NEWTON-TECH SIM (snapshot)', 12*DPR, h - 20*DPR);
+
+    // download
+    const dataURL = out.toDataURL('image/png');
+    const a = document.createElement('a'); a.href = dataURL; a.download = `newton-sim-snapshot-${Date.now()}.png`; a.click();
+    appendLog('Snapshot saved (PNG).');
+  } catch(err){
+    appendLog('Snapshot failed: ' + (err && err.message ? err.message : String(err)));
+  }
+});
+
+/* ===========================
+   Audio: simple hacker sounds via WebAudio
+   - small beep for events
+   - typing-like noise when enabled
+   =========================== */
+let audioCtx = null;
+let typingInterval = null;
+function ensureAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function beep(f=880, dur=0.08){
+  if(!soundToggle.checked) return;
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  g.gain.value = 0.0001;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + dur);
+  o.stop(audioCtx.currentTime + dur + 0.02);
+}
+function startTypingSound(){
+  if(!soundToggle.checked) return;
+  ensureAudio();
+  if(typingInterval) return;
+  typingInterval = setInterval(()=> {
+    const f = 180 + Math.random()*1000;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    o.connect(g); g.connect(audioCtx.destination);
+    g.gain.value = 0.0001;
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.06 + Math.random()*0.06);
+    o.stop(audioCtx.currentTime + 0.08 + Math.random()*0.06);
+  }, 140 + Math.random()*200);
+}
+function stopTypingSound(){
+  if(typingInterval){ clearInterval(typingInterval); typingInterval = null; }
+}
+
+soundToggle.addEventListener('change', ()=> {
+  if(soundToggle.checked){
+    appendLog('Hacker sounds: ON');
+    startTypingSound();
+  } else {
+    appendLog('Hacker sounds: OFF');
+    stopTypingSound();
+  }
+});
+
+/* ===========================
+   Low-power toggle
+   =========================== */
+lowPowerToggle.addEventListener('change', ()=> {
+  if(lowPowerToggle.checked){
+    document.body.classList.add('low-power');
+    matrixRunning = false;
+    visStateEl.textContent = 'LOW';
+    appendLog('Low-power mode ON: visuals reduced.');
+    stopTypingSound();
+  } else {
+    document.body.classList.remove('low-power');
+    if(!matrixRunning){ matrixRunning = true; matrixLoop(); }
+    visStateEl.textContent = 'ON';
+    appendLog('Low-power mode OFF: visuals restored.');
+    if(soundToggle.checked) startTypingSound();
+  }
+});
+
+/* ===========================
+   Unlock / Start simulation
+   =========================== */
+const CORRECT = 'Newtontech';
+unlockBtn.addEventListener('click', attemptUnlock);
+pwInput.addEventListener('keydown', (e)=> { if(e.key === 'Enter') attemptUnlock(); });
+
+function attemptUnlock(){
+  if(pwInput.value === CORRECT){
+    document.getElementById('lock').style.display = 'none';
+    appRoot.setAttribute('aria-hidden','false');
+    appendLog('Access granted — simulation unlocked.');
+    startSimulation();
+    // focus console input
+    setTimeout(()=> cmdInput.focus(), 450);
+  } else {
+    document.getElementById('pwMsg').textContent = 'Passphrase incorrect — try again.';
+    appendLog('Incorrect passphrase attempt.');
+    pwInput.value = ''; pwInput.focus();
+  }
+}
+
+/* ===========================
+   Main animation & lifecycle
+   =========================== */
+let last = performance.now();
+
+function mainLoop(now){
+  const dt = Math.min(0.2, (now - last)/1000);
+  last = now;
+  // stats update
+  updateStats(dt);
+  // occasional packet spawn
+  if(Math.random() < (isMobile ? 0.07 : 0.16) && !lowPowerToggle.checked) spawnPacket();
+  drawFlow();
+  // occasional latency update
+  if(Math.random() < 0.36 && !lowPowerToggle.checked){
+    latBuffer.shift(); latBuffer.push(10 + Math.floor(Math.random()*160));
+    drawLat();
+  }
+  requestAnimationFrame(mainLoop);
+}
+
+/* start simulation */
+function startSimulation(){
+  resizeCanvases();
+  appendLog('Simulator online (Matrix style).');
+  fakeWhois();
+  runPing();
+  if(soundToggle.checked) startTypingSound();
+  last = performance.now();
+  requestAnimationFrame(mainLoop);
+  if(!lowPowerToggle.checked && !matrixRunning){ matrixRunning = true; matrixLoop(); }
+}
+
+/* initial messages */
+appendLog('Interface loaded. Waiting for passphrase.');
+if(isMobile) appendLog('Mobile detected — performance optimizations enabled.');
+
+/* ensure canvases resize nicely */
+function resizeCanvases(){
+  const DPR = devicePixelRatio || 1;
+  spark.width = spark.clientWidth * DPR;
+  spark.height = parseInt(getComputedStyle(spark).height) * DPR;
+  flow.width = flow.clientWidth * DPR;
+  flow.height = flow.clientHeight * DPR;
+  // scale nodes
+  const scale = flow.width / (320 * DPR);
+  baseNodes = [{x:40,y:80},{x:90,y:30},{x:170,y:110},{x:240,y:30},{x:300,y:90}];
+  nodes = baseNodes.map(n => ({x: n.x * scale, y: n.y * (flow.height/(160*DPR))}));
+  drawLat(); drawFlow();
+}
+addEventListener('resize', ()=> { resizeMatrix(); resizeCanvases(); });
+
+/* small helpers: expose runPing etc to buttons */
+document.getElementById('btnPing')?.addEventListener('click', ()=> { runPing(); beep(880,0.08); });
+document.getElementById('btnWhois')?.addEventListener('click', ()=> { fakeWhois(); beep(720,0.06); });
+document.getElementById('btnTrace')?.addEventListener('click', ()=> { fakeTrace(); beep(640,0.06); });
+
+/* allow quick action keys on mobile (simple) */
+document.querySelectorAll('.quick').forEach(q => q.addEventListener('click', ()=> {
+  appendLog('Quick action: ' + q.dataset.cmd);
+  for(let i=0;i<4;i++) setTimeout(()=> spawnPacket(), i*120);
+  beep(900,0.04);
+}));
+
+/* small beep on important events inside appendLog */
+const originalAppendLog = appendLog;
+function appendLogWrapper(text){
+  originalAppendLog(text);
+  // small beep for warnings or major events (not too often)
+  if(soundToggle.checked && /error|failed|failed|denied|incorrect|warning/i.test(text)){
+    beep(320,0.10);
+  }
+}
+window.appendLog = appendLog; // legacy if used earlier
+
+// done
+</script>
+</body>
+</html>
